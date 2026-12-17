@@ -1,10 +1,14 @@
-import asyncio
 import logging
 import os
+import re
 
 from aiohttp import web
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.webhook.aiohttp_server import (
+    SimpleRequestHandler,
+    setup_application,
+)
 
 from config import BOT_TOKEN
 from database.db import init_db
@@ -13,35 +17,38 @@ from handlers.start import router as start_router
 from handlers.city import router as city_router
 from handlers.categories import router as categories_router
 
-PORT = int(os.getenv("PORT", "8080"))
+WEBHOOK_PATH = "/telegram/webhook"
+WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET")
+BASE_WEBHOOK_URL = os.getenv("RENDER_EXTERNAL_URL")
+PORT = int(os.getenv("PORT", "10000"))
 
 
 async def health_check(request: web.Request) -> web.Response:
     return web.json_response({"status": "ok", "service": "VibeCity"})
 
 
-async def start_health_server():
-    app = web.Application()
-    app.router.add_get("/", health_check)
-    app.router.add_get("/health", health_check)
-    runner = web.AppRunner(app)
-    await runner.setup()
-    site = web.TCPSite(runner, host="0.0.0.0", port=PORT)
-    await site.start()
-    logging.info("Health server on :%s", PORT)
-    return runner
+async def on_startup(bot: Bot) -> None:
+    await init_db()
+    if not BASE_WEBHOOK_URL:
+        raise RuntimeError("RENDER_EXTERNAL_URL is missing.")
+    webhook_url = f"{BASE_WEBHOOK_URL.rstrip('/')}{WEBHOOK_PATH}"
+    await bot.set_webhook(
+        url=webhook_url,
+        secret_token=WEBHOOK_SECRET,
+        drop_pending_updates=False,
+    )
+    logging.info("Webhook configured: %s", webhook_url)
 
 
-async def main():
+def main() -> None:
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     )
-
-    if not BOT_TOKEN:
-        raise RuntimeError("BOT_TOKEN is missing")
-
-    await init_db()
+    if not WEBHOOK_SECRET:
+        raise RuntimeError("WEBHOOK_SECRET is missing.")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", WEBHOOK_SECRET):
+        raise RuntimeError("Invalid WEBHOOK_SECRET format.")
 
     bot = Bot(token=BOT_TOKEN)
     dp = Dispatcher(storage=MemoryStorage())
@@ -49,13 +56,20 @@ async def main():
     dp.include_router(start_router)
     dp.include_router(city_router)
     dp.include_router(categories_router)
+    dp.startup.register(on_startup)
 
-    runner = await start_health_server()
-    try:
-        await dp.start_polling(bot)
-    finally:
-        await runner.cleanup()
+    app = web.Application()
+    app.router.add_get("/", health_check)
+    app.router.add_get("/health", health_check)
+
+    webhook_handler = SimpleRequestHandler(
+        dispatcher=dp, bot=bot, secret_token=WEBHOOK_SECRET,
+    )
+    webhook_handler.register(app, path=WEBHOOK_PATH)
+    setup_application(app, dp, bot=bot)
+
+    web.run_app(app, host="0.0.0.0", port=PORT)
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()
