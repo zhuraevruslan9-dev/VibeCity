@@ -3,7 +3,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import Message
 
-from database.db import set_user_city, get_user_city
+from database.db import save_user_city, get_user_city
 from keyboards.main import main_keyboard
 from utils.cities import find_city
 
@@ -33,7 +33,7 @@ async def save_city(message: Message, state: FSMContext):
         return
 
     await state.clear()
-    await set_user_city(message.from_user.id, city)
+    await save_user_city(message.from_user.id, city)
 
     await message.answer(
         f"Город сохранён: <b>{city}</b> 🏙",
