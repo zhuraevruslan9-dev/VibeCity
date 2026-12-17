@@ -1,4 +1,3 @@
-
 import logging
 import os
 import re
@@ -22,8 +21,12 @@ from handlers.categories import router as categories_router
 # Настройки Webhook
 WEBHOOK_PATH = "/telegram/webhook"
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET")
-BASE_WEBHOOK_URL = os.getenv("RENDER_EXTERNAL_URL")
-PORT = int(os.getenv("PORT", "10000"))
+
+# Hugging Face или Render — определяется автоматически
+BASE_WEBHOOK_URL = os.getenv("SPACE_URL") or os.getenv("RENDER_EXTERNAL_URL")
+
+# Порт: HF использует 7860, Render — 10000
+PORT = int(os.getenv("PORT", "7860"))
 
 
 # Проверка работоспособности сервера
@@ -40,7 +43,8 @@ async def on_startup(bot: Bot) -> None:
 
     if not BASE_WEBHOOK_URL:
         raise RuntimeError(
-            "RENDER_EXTERNAL_URL is missing."
+            "URL не задан. Добавь SPACE_URL (для HF) "
+            "или RENDER_EXTERNAL_URL (для Render)."
         )
 
     webhook_url = (
@@ -111,7 +115,7 @@ def main() -> None:
     # Подключаем события aiogram
     setup_application(app, dp, bot=bot)
 
-    # Запускаем сервер Render
+    # Запускаем сервер
     web.run_app(
         app,
         host="0.0.0.0",
