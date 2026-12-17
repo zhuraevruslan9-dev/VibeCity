@@ -1,38 +1,41 @@
-import aiosqlite
+from aiogram import Router, F
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import Message
 
-from config import DATABASE_PATH
+from database.db import save_user_city, get_user_city
+from keyboards.main import main_keyboard
+from utils.cities import find_city
 
-
-async def init_db():
-    async with aiosqlite.connect(DATABASE_PATH) as db:
-        await db.execute("""
-            CREATE TABLE IF NOT EXISTS users (
-                user_id INTEGER PRIMARY KEY,
-                city TEXT
-            )
-        """)
-
-        await db.commit()
+router = Router()
 
 
-async def save_user_city(user_id: int, city: str):
-    async with aiosqlite.connect(DATABASE_PATH) as db:
-        await db.execute("""
-            INSERT INTO users (user_id, city)
-            VALUES (?, ?)
-            ON CONFLICT(user_id)
-            DO UPDATE SET city = excluded.city
-        """, (user_id, city))
-
-        await db.commit()
+class CityStates(StatesGroup):
+    waiting_city = State()
 
 
-async def get_user_city(user_id: int):
-    async with aiosqlite.connect(DATABASE_PATH) as db:
-        async with db.execute(
-            "SELECT city FROM users WHERE user_id = ?",
-            (user_id,)
-        ) as cursor:
-            row = await cursor.fetchone()
+@router.message(F.text == "🏙 Выбрать город")
+async def ask_city(message: Message, state: FSMContext):
+    await state.set_state(CityStates.waiting_city)
+    await message.answer(
+        "Напиши название своего города.\nНапример: Москва"
+    )
 
-    return row[0] if row else None
+
+@router.message(CityStates.waiting_city)
+async def save_city(message: Message, state: FSMContext):
+    city = find_city(message.text)
+    if not city:
+        await message.answer(
+            "Не нашёл такой город 🤔\n"
+            "Попробуй ещё раз, например: Москва"
+        )
+        return
+
+    await state.clear()
+    await save_user_city(message.from_user.id, city)
+
+    await message.answer(
+        f"Город сохранён: <b>{city}</b> 🏙",
+        reply_markup=main_keyboard(has_city=True),
+    )
