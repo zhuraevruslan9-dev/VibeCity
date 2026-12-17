@@ -19,7 +19,7 @@ async def ask_city(message: Message, state: FSMContext):
 
     await message.answer(
         "Напиши название своего города.\n"
-        "Например: Ханты-Мансийск"
+        "Например: Москва"
     )
 
 
