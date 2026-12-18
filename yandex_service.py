@@ -15,7 +15,6 @@ CATEGORY_MAP = {
 
 
 def _normalize_photo(url):
-    """Превращает //host/... в https://host/... и чистит пустое."""
     if not url:
         return None
     if url.startswith("//"):
@@ -50,17 +49,17 @@ async def search_places(category_key: str, city: str, limit: int = 5) -> list:
         name = meta.get("name") or props.get("name", "Без названия")
         address = meta.get("address", "Адрес не указан")
         rating = meta.get("rating", 0)
-
-        # id организации — для карточки и для избранного/отзывов (этап 3)
         org_id = meta.get("id") or feature.get("id")
 
-        # ссылка именно на КАРТОЧКУ организации (отзывы, фото, маршрут)
-        if org_id:
-            map_link = f"https://yandex.ru/maps/org/-/{org_id}/"
-        else:
-            map_link = f"https://yandex.ru/maps/?text={name} {city}"
+        # ГОТОВАЯ ссылка на карточку от самого Яндекса — она точно откроет карточку
+        map_link = meta.get("url")
+        if not map_link:
+            map_link = (
+                f"https://yandex.ru/maps/org/-/{org_id}/"
+                if org_id
+                else f"https://yandex.ru/maps/?text={name} {city}"
+            )
 
-        # превью организации: у Яндекса ключ называется "href"
         photo_url = None
         images = meta.get("images") or []
         if images:
