@@ -24,4 +24,4 @@ async def cmd_start(message: Message):
             "Сначала выбери город кнопкой ниже."
         )
 
-    await message.answer(text, reply_markup=main_keyboard(has_city))
+    await message.answer(text, reply_markup=main_keyboard(has_city), parse_mode="HTML")
