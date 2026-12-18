@@ -1,5 +1,8 @@
+from html import escape
+
+import aiohttp
 from aiogram import F, Router
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 from database.db import get_user_city
 from keyboards.categories import categories_keyboard
@@ -50,28 +53,50 @@ async def select_category(callback: CallbackQuery):
     if not places:
         await callback.message.answer(
             f"В категории «{category_name}» для города {city} "
-            "ничего не найдено."
+            "ничего не найдено.",
+            parse_mode="HTML",
         )
         return
 
     await callback.message.answer(
-        f"🏙 <b>{category_name}</b> в городе {city}:"
+        f"🏙 <b>{category_name}</b> в городе {city}:",
+        parse_mode="HTML",
     )
 
     for i, place in enumerate(places, 1):
+        name = escape(place["name"])
+        address = escape(place["address"])
         caption = (
-            f"{i}. <b>{place['name']}</b>\n"
-            f"📍 {place['address']}\n"
-            + (f"⭐ {place['rating']}\n" if place['rating'] else "")
+            f"{i}. <b>{name}</b>\n"
+            f"📍 {address}\n"
+            + (f"⭐ {place['rating']}\n" if place["rating"] else "")
             + f'<a href="{place["map_link"]}">Перейти в карточку</a>'
         )
-        if place["photo_url"]:
-            try:
-                await callback.message.answer_photo(
-                    photo=place["photo_url"],
-                    caption=caption,
-                )
-                continue
-            except Exception:
-                pass
-        await callback.message.answer(caption)
+
+        sent = await _send_with_photo(callback, place, caption)
+        if not sent:
+            await callback.message.answer(caption, parse_mode="HTML")
+
+
+async def _send_with_photo(callback, place, caption) -> bool:
+    """Скачивает фото сам и отправляет. True — если ушло с фото."""
+    photo_url = place.get("photo_url")
+    if not photo_url:
+        return False
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(photo_url) as resp:
+                if resp.status != 200:
+                    return False
+                data = await resp.read()
+        if not data:
+            return False
+        photo = BufferedInputFile(data, filename="place.jpg")
+        await callback.message.answer_photo(
+            photo=photo,
+            caption=caption,
+            parse_mode="HTML",
+        )
+        return True
+    except Exception:
+        return False
